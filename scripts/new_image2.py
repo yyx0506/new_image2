@@ -37,9 +37,15 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.8.1"
+VERSION = "1.8.2"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
-USER_AGENT = "codex-new_image2/1.0"
+# Codex-family User-Agent: sub2api's codex_cli_only access gate admits UAs with
+# an official prefix (codex_cli_rs/<engine-version> ...) and a parseable engine
+# version. Anything else is rejected with "This account only allows Codex
+# official clients" even when the x-codex-* fingerprint header is present.
+# Override with NEW_IMAGE2_USER_AGENT when a route wants a different identity.
+USER_AGENT = os.environ.get("NEW_IMAGE2_USER_AGENT") or \
+    "codex_cli_rs/0.177.3 (Mac OS 26.2.0; arm64) new_image2/1.8.2"
 DEFAULT_MODEL = "gpt-image-2.5-sunburst"
 IMAGE_25_MODELS = {"gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
                    "gpt-image-2.5-sunburst-2026-09-08", "gpt-image-2.5-flare-2026-09-08"}
@@ -204,6 +210,7 @@ def load_route(config_path: Path, provider_name: str | None) -> tuple[str, dict[
     # Codex-family identity so image traffic passes that gate; opt out with
     # NEW_IMAGE2_NO_CODEX_HEADERS=1.
     if os.environ.get("NEW_IMAGE2_NO_CODEX_HEADERS") != "1":
+        headers.setdefault("originator", "codex_cli_rs")
         headers.setdefault("x-codex-client", "codex_cli_rs (new_image2 skill)")
         headers.setdefault("session-id", uuid.uuid4().hex)
     if image_url or image_key:

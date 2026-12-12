@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         assert self.path == "/v1/models"
         assert self.headers["Authorization"] == "Bearer not-a-secret"
-        assert self.headers["User-Agent"] == "codex-new_image2/1.0"
+        assert self.headers["User-Agent"].startswith("codex_cli_rs/")
         self.reply(json.dumps({"data": [{"id": model} for model in
                               ("gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2")]}).encode())
 
