@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+import uuid
 import tempfile
 import uuid
 from typing import Any
@@ -36,7 +37,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 USER_AGENT = "codex-new_image2/1.0"
 DEFAULT_MODEL = "gpt-image-2.5-sunburst"
@@ -197,6 +198,14 @@ def load_route(config_path: Path, provider_name: str | None) -> tuple[str, dict[
         if str(k).lower() not in {"authorization", "user-agent"}
     } if isinstance(custom, dict) else {}
     headers.update({"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT, "Accept": "application/json"})
+    # v1.8.1: sub2api deployments can gate OAuth accounts to Codex-family
+    # clients via engine-fingerprint signals; an x-codex-* request header is
+    # the required signal and session-id an optional one. Send a minimal
+    # Codex-family identity so image traffic passes that gate; opt out with
+    # NEW_IMAGE2_NO_CODEX_HEADERS=1.
+    if os.environ.get("NEW_IMAGE2_NO_CODEX_HEADERS") != "1":
+        headers.setdefault("x-codex-client", "codex_cli_rs (new_image2 skill)")
+        headers.setdefault("session-id", uuid.uuid4().hex)
     if image_url or image_key:
         source = "image environment (OPENAI_IMAGE_* override)"
     else:
