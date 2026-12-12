@@ -495,7 +495,8 @@ def _images_transport_blocked(message: str) -> bool:
     low = message.lower()
     return any(marker in low for marker in (
         "upstream authentication failed", "upstream request failed",
-        "oauth 401", "ip is not authorized"))
+        "oauth 401", "ip is not authorized",
+        "no available compatible accounts"))
 
 
 def resolve_model(args: argparse.Namespace, base_url: str, headers: dict[str, str]) -> tuple[str, str | None]:
