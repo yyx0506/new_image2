@@ -36,7 +36,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 USER_AGENT = "codex-new_image2/1.0"
 DEFAULT_MODEL = "gpt-image-2.5-sunburst"
@@ -162,12 +162,20 @@ def default_config_path() -> Path:
 def load_route(config_path: Path, provider_name: str | None) -> tuple[str, dict[str, str], str]:
     env_url = os.environ.get("OPENAI_BASE_URL")
     env_key = os.environ.get("OPENAI_API_KEY")
+    # v1.8: a dedicated image route (its own gateway and/or token) wins over the
+    # chat provider's route, because the chat token's sub2api group often holds
+    # no image-capable accounts even when the same gateway serves them to a
+    # different group. OPENAI_IMAGE_BASE_URL swaps only the endpoint (same key
+    # chain); OPENAI_IMAGE_API_KEY swaps only the token; both together point
+    # image traffic at a wholly separate route.
+    image_url = os.environ.get("OPENAI_IMAGE_BASE_URL")
+    image_key = os.environ.get("OPENAI_IMAGE_API_KEY")
     config = _load_config(config_path)
 
     name = provider_name or str(config.get("model_provider", ""))
     provider = config.get("model_providers", {}).get(name, {}) if name else {}
-    base_url = env_url or provider.get("base_url")
-    token = env_key or provider.get("experimental_bearer_token")
+    base_url = image_url or env_url or provider.get("base_url")
+    token = image_key or env_key or provider.get("experimental_bearer_token")
     if not isinstance(base_url, str) or not base_url.startswith(("https://", "http://")):
         fail("No valid provider base URL. Set OPENAI_BASE_URL or configure model_providers.<name>.base_url.")
     auth_path = config_path.with_name("auth.json")
@@ -189,7 +197,10 @@ def load_route(config_path: Path, provider_name: str | None) -> tuple[str, dict[
         if str(k).lower() not in {"authorization", "user-agent"}
     } if isinstance(custom, dict) else {}
     headers.update({"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT, "Accept": "application/json"})
-    source = "environment" if env_url or env_key else f"Codex provider {name}"
+    if image_url or image_key:
+        source = "image environment (OPENAI_IMAGE_* override)"
+    else:
+        source = "environment" if env_url or env_key else f"Codex provider {name}"
     if used_auth:
         source += " (API key from auth.json)"
     return base_url.rstrip("/"), headers, source
@@ -523,6 +534,16 @@ def route(args: argparse.Namespace) -> tuple[str, dict[str, str], str]:
     return base_url, headers, source
 
 
+NO_IMAGE_MODEL_HINT = (
+    "no image model is served to this route: the token's gateway group has no "
+    "image-capable accounts (a sub2api/new-api group matter, not a skill bug), or the "
+    "image models live under a different path. Fix on the gateway - add image accounts "
+    "to this token's group or use a token from a group that has them - or point image "
+    "traffic at a dedicated route by setting OPENAI_IMAGE_BASE_URL (and "
+    "OPENAI_IMAGE_API_KEY when that route needs its own token)."
+)
+
+
 def doctor(args: argparse.Namespace) -> None:
     base_url, headers, source = route(args)
     result = request_json(base_url + "/models", headers)
@@ -531,8 +552,23 @@ def doctor(args: argparse.Namespace) -> None:
     print(f"base_url: {base_url}")
     print(f"user_agent: {USER_AGENT}")
     print(f"model: {args.model} ({'available' if args.model in models else 'not listed'})")
-    if args.model not in models:
-        raise SystemExit(2)
+    if args.model in models:
+        return
+    # v1.8: sub2api gateways expose the OpenAI-compatible model list under /v1
+    # while the Codex responses-wire list at the root can differ; check the
+    # sibling path before declaring the model missing.
+    if not base_url.endswith("/v1"):
+        try:
+            alt = request_json(base_url + "/v1/models", headers)
+        except SystemExit:
+            alt = {}
+        alt_models = [item.get("id") for item in alt.get("data", []) if isinstance(item, dict)]
+        if args.model in alt_models:
+            print(f"note: {args.model} IS listed at {base_url}/v1/models; rerun with "
+                  f"OPENAI_IMAGE_BASE_URL={base_url}/v1 to draw through that route.")
+            return
+    print(f"hint: {NO_IMAGE_MODEL_HINT}")
+    raise SystemExit(2)
 
 
 def generate(args: argparse.Namespace) -> None:

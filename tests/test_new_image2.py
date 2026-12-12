@@ -88,6 +88,11 @@ def check_routes(root, base_url):
         expect_key("provider-key")
         with patch.dict(os.environ, {"OPENAI_API_KEY": "environment-key", "OPENAI_BASE_URL": base_url + "/override"}):
             expect_key("environment-key", base_url + "/override")
+        # v1.8: the dedicated image route outranks both environment and provider.
+        with patch.dict(os.environ, {"OPENAI_IMAGE_BASE_URL": base_url, "OPENAI_IMAGE_API_KEY": "image-key"}):
+            expect_key("image-key", base_url)
+        with patch.dict(os.environ, {"OPENAI_IMAGE_BASE_URL": base_url + "/image"}):
+            expect_key("provider-key", base_url + "/image")
         auth.write_text("not json")
         expect_key("provider-key")  # A lower-priority malformed file is irrelevant.
         config.write_text(provider_config)
@@ -129,7 +134,8 @@ def main():
                 'experimental_bearer_token = "not-a-secret"\nhttp_headers = { "X-Test-Header" = "kept" }\n'
             )
             env = {key: value for key, value in os.environ.items()
-                   if key not in {"OPENAI_BASE_URL", "OPENAI_API_KEY", "CODEX_HOME"}
+                   if key not in {"OPENAI_BASE_URL", "OPENAI_API_KEY", "CODEX_HOME",
+                                  "OPENAI_IMAGE_BASE_URL", "OPENAI_IMAGE_API_KEY"}
                    and not key.lower().endswith("_proxy")}
             env["CODEX_HOME"] = str(root)
 
@@ -159,10 +165,17 @@ def main():
                                  "--out", str(root / "dry.png"), "--dry-run", success=success)
                     if success:
                         assert json.loads(result.stdout)["payload"]["size"] == size
-            for model in ("future-model", "gpt-image-2.5"):
+            # Custom/alias models that the provider does not list print a loud
+            # fallback note BEFORE the dry-run JSON and actually run the sibling.
+            for model, used in (("future-model", "gpt-image-2.5-sunburst"),
+                                ("gpt-image-2.5", "gpt-image-2.5-sunburst")):
                 result = run("generate", "--model", model, "--prompt", "test image",
                              "--out", str(root / "dry.png"), "--dry-run")
-                assert json.loads(result.stdout)["payload"]["model"] == model
+                lines = result.stdout.splitlines()
+                notice = json.loads(lines[0])
+                assert notice["fallback"]["requested"] == model
+                assert notice["fallback"]["used"] == used
+                assert json.loads("\n".join(lines[1:]))["payload"]["model"] == used
                 if model == "gpt-image-2.5":
                     assert "warning" in result.stderr.lower() and model in result.stderr
             auth_config = check_routes(root, base_url)

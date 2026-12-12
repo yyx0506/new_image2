@@ -17,6 +17,8 @@ Use the bundled dependency-free client instead of the system `imagegen` CLI. It 
 
    Commands go through the bundled launcher (`scripts/run`, Windows `scripts\run.cmd`): it uses a system Python 3.9+ when present and otherwise the private runtime installed with the skill - no Python installation is required on the user's machine, and the launcher runs the interpreter with `-E -s` so developer environments (conda/pyenv) are never touched. On Python 3.9/3.10 the config parser falls back to a minimal TOML-subset reader; anything richer fails with a clear message.
 
+   Reading the doctor result (v1.8): exit 0 means the route is verified. Exit 2 with a `hint:` line means the token's gateway GROUP serves no image models - report the hint's wording to the user verbatim instead of paraphrasing it as "models not configured": the fix is gateway-side (add image-capable accounts to the token's group, use a token from an image-enabled group) or a dedicated image route via `OPENAI_IMAGE_BASE_URL`/`OPENAI_IMAGE_API_KEY`. When doctor prints a `note:` line saying the model IS listed under `/v1`, rerun with `OPENAI_IMAGE_BASE_URL` set to that path. Do not run billed generate/edit calls after doctor exit 2 on the same route.
+
 2. Beautify the user's request into a concise photographic prompt (see "Prompt handling"); verbatim requests belong to the sibling $new_image2_raw skill.
 3. Generate or edit exactly once, explicitly passing the same `--model <selected-model>` used for doctor. A user request to create/edit an image authorizes that call; diagnostics alone do not authorize a billed smoke test.
 4. Read the output carefully. When an explicit size was requested, the client prints a final JSON verdict line: if it says `"degraded": true`, the upstream accepted the request but returned a different size/model (known sub2api silent downgrade, issues #6120/#3302/#7119) — report the ACTUAL size to the user along with the verdict's advice instead of claiming success. Inspect the saved image with `view_image`. Retry only for a specific defect the user asked to fix.
@@ -90,6 +92,8 @@ Edit:
 ```
 
 Use `--dry-run` to inspect a redacted request without network or cost. Use `--provider NAME` or `--config PATH` only when the active Codex provider is not the intended route. `OPENAI_BASE_URL` and `OPENAI_API_KEY` override config values when set.
+
+Dedicated image route (v1.8): `OPENAI_IMAGE_BASE_URL` and `OPENAI_IMAGE_API_KEY` override the endpoint and/or token for IMAGE traffic only, leaving the chat provider untouched. Use them when the chat token's gateway group holds no image-capable accounts but another route (or a token from an image-enabled group on the same gateway) does. Precedence: `OPENAI_IMAGE_*` > `OPENAI_*` > provider config > auth.json.
 
 The config path is `--config`, then `$CODEX_HOME/config.toml`, then `~/.codex/config.toml`. Key precedence is environment, provider token, then `auth.json` beside the selected config. Only the top-level `OPENAI_API_KEY` is read, never OAuth tokens. The endpoint must still come from environment/config; auth fallback never switches providers or defaults to an official endpoint. Ensure the key belongs to that endpoint.
 

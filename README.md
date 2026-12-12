@@ -20,6 +20,7 @@
 - **安全拦截结构化**（v1.5）：`moderation_blocked` 时输出机器可读 JSON + 在输出旁落 `.error.json` 报告（不再"什么都不留"）；绝不自动重试或规避过滤。
 - **$new_image2_psd 专职拆图技能**（v1.5）：设计师点名的 PSD 拆解/合成入口，与主技能同包安装。
 - **模型自选 + 响亮回退**：`--model` 可填任意模型；供应商没有该模型（不在列表或返回 model_not_found）时自动改用默认姊妹型号重试一次，并输出 `fallback` JSON 说明——绝不静默换型；`--no-fallback` 可恢复严格模式。
+- **独立图像线路 + 网关诊断（v1.8）**：`OPENAI_IMAGE_BASE_URL` / `OPENAI_IMAGE_API_KEY` 让图像流量单独走另一网关或令牌分组，聊天线路不受影响；`doctor` 在根路径 `/models` 看不到图像模型时自动再查 `/v1/models`，仍找不到则输出网关侧修复建议（给令牌分组加图像账号 / 换图像分组令牌 / 配独立图像线路），不再被误读成"模型未配置"。
 - **降级明确判定**：显式请求尺寸时校验实际输出，发现被上游静默降级（[#6120](https://github.com/Wei-Shaw/sub2api/issues/6120)/[#3302](https://github.com/Wei-Shaw/sub2api/issues/3302)/[#7119](https://github.com/Wei-Shaw/sub2api/issues/7119)）时输出 `degraded: true` 的 JSON 判定与建议，不再只给一句 warning。
 - 仅依赖 Python 标准库，不安装 OpenAI SDK。
 - 默认使用 `gpt-image-2.5-sunburst`，尺寸为 `auto`；服务端返回多大就原样保存多大，不在本地超分、缩放、补边或重采样。
