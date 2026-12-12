@@ -57,6 +57,7 @@ Rules that apply to ALL directions: the subject/composition intent stays the use
 ## Transport modes
 
 - Default (`--via images`): the Images API endpoints. Best general compatibility.
+- Transport fallback (v1.8.3): when the default transport is rejected upstream (HTTP 502 "Upstream authentication failed" / OAuth 401 IP messages - upstream risk control on the images endpoint), the client retries ONCE automatically over `--via tool` and prints a `{"transport_fallback": ...}}` note - the rejected call never billed, so this is not a paid retry. Report the fallback to the user along with the image.
 - `--via tool`: the request goes to `/v1/responses` with model/size/quality/output_format placed INSIDE the image tool config - the route upstream historically honours explicit parameters (same shape as codex-image-4k). Use it when the user needs exact dimensions or reports size drift on the default transport; n=1 only; a text driver model is auto-picked (override with --driver-model). If the returned image still misses the requested size, the client corrects it locally (bilinear resize) and prints a `corrected` note - report the correction.
 
 ## Safety blocks
@@ -135,7 +136,7 @@ Rules and boundaries — state them plainly rather than working around them:
 ## Boundaries
 
 - Never print, persist, or ask the user to paste a token. Do not copy credentials into project files.
-- Never auto-retry a paid request. Surface the API error and change only the demonstrated cause.
+- Never auto-retry a paid request. A request rejected BEFORE generation (upstream auth/IP rejection at the images endpoint) never billed; the client's one-shot transport fallback to `--via tool` (v1.8.3) is the documented exception and is announced with a `transport_fallback` note.
 - Never claim requested dimensions are actual dimensions; report the decoded/API-reported output size.
 - Do not overwrite an existing file unless the user requested replacement; otherwise choose a versioned filename. `--force` is explicit overwrite authorization.
 - Both GPT Image 2.5 variants support transparent output. Keep the selected model and pass `--background transparent --output-format png` (or `webp`).

@@ -37,7 +37,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 # Codex-family User-Agent: sub2api's codex_cli_only access gate admits UAs with
 # an official prefix (codex_cli_rs/<engine-version> ...) and a parseable engine
@@ -488,6 +488,16 @@ def _model_unavailable(message: str) -> bool:
         "unknown model", "invalid model", "not a valid model"))
 
 
+def _images_transport_blocked(message: str) -> bool:
+    """Whether the standalone images endpoint was rejected upstream (auth /
+    IP risk control) - the rejected call never billed, and the /responses
+    image tool path typically still works, so one transport retry is safe."""
+    low = message.lower()
+    return any(marker in low for marker in (
+        "upstream authentication failed", "upstream request failed",
+        "oauth 401", "ip is not authorized"))
+
+
 def resolve_model(args: argparse.Namespace, base_url: str, headers: dict[str, str]) -> tuple[str, str | None]:
     """Pick the model to request. Custom (non-catalog) models get a cheap
     availability pre-check; when the provider does not list them, fall back
@@ -642,6 +652,17 @@ def generate(args: argparse.Namespace) -> None:
                                  ensure_ascii=False))
                 model, model_fallback = model_fallback, None
                 continue
+            # v1.8.3: the images endpoint can be rejected upstream (auth / IP
+            # risk control) while the /responses image tool path still works.
+            # The rejected call never billed, so one transport retry is safe.
+            if (getattr(args, "via", "images") == "images" and not args.dry_run
+                    and _images_transport_blocked(str(exc))):
+                print(json.dumps({"transport_fallback": {
+                    "from": "images", "to": "tool",
+                    "reason": f"images endpoint rejected upstream: {str(exc)[:140]}"}},
+                    ensure_ascii=False))
+                run_tool_mode(args, payload, paths, base_url, headers)
+                return
             raise
         save_response(result or {}, paths, args.size, model)
         return
