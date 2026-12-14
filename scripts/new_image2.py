@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import mimetypes
 import os
@@ -37,7 +38,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.8.3"
+VERSION = "1.8.4"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 # Codex-family User-Agent: sub2api's codex_cli_only access gate admits UAs with
 # an official prefix (codex_cli_rs/<engine-version> ...) and a parseable engine
@@ -45,7 +46,7 @@ MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 # official clients" even when the x-codex-* fingerprint header is present.
 # Override with NEW_IMAGE2_USER_AGENT when a route wants a different identity.
 USER_AGENT = os.environ.get("NEW_IMAGE2_USER_AGENT") or \
-    "codex_cli_rs/0.177.3 (Mac OS 26.2.0; arm64) new_image2/1.8.2"
+    "codex_cli_rs/0.177.3 (Mac OS 26.2.0; arm64) new_image2/1.8.4"
 DEFAULT_MODEL = "gpt-image-2.5-sunburst"
 IMAGE_25_MODELS = {"gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
                    "gpt-image-2.5-sunburst-2026-09-08", "gpt-image-2.5-flare-2026-09-08"}
@@ -708,6 +709,18 @@ def edit(args: argparse.Namespace) -> None:
                                  ensure_ascii=False))
                 model, model_fallback = model_fallback, None
                 continue
+            # v1.8.4: edits hit the same upstream rejections as generations;
+            # the /responses tool path also carries the reference image. The
+            # rejected call never billed, so one transport retry is safe.
+            # Masked edits cannot retry this way (tool mode has no mask).
+            if (getattr(args, "via", "images") == "images" and not args.dry_run
+                    and not mask and _images_transport_blocked(str(exc))):
+                print(json.dumps({"transport_fallback": {
+                    "from": "images", "to": "tool",
+                    "reason": f"images endpoint rejected upstream: {str(exc)[:140]}"}},
+                    ensure_ascii=False))
+                run_tool_mode(args, payload, paths, base_url, headers, image_path=image)
+                return
             raise
         save_response(result, paths, args.size, model)
         return
@@ -810,6 +823,16 @@ def tool_mode_fetch(url: str, headers: dict[str, str], body: dict[str, Any]) -> 
     try:
         with urllib.request.urlopen(request, timeout=600) as response:
             return response.read().decode("utf-8", "replace")
+    except http.client.IncompleteRead as exc:
+        # Long SSE streams are sometimes cut mid-body by an intermediary
+        # (proxy origin timeout) AFTER the image was delivered. Salvage the
+        # bytes received so far and let the harvester decide whether the
+        # image_generation_call result is already complete inside them.
+        partial = exc.partial or b""
+        print(json.dumps({"stream_truncated": {"received": len(partial),
+                                               "expected": getattr(exc, "expected", None)}},
+                         ensure_ascii=False))
+        return partial.decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         detail = exc.read(4000).decode("utf-8", "replace").strip()
         fail(f"HTTP {exc.code} from {url}: {detail or exc.reason}")
