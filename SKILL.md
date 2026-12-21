@@ -21,8 +21,9 @@ Use the bundled dependency-free client instead of the system `imagegen` CLI. It 
 
 2. Beautify the user's request into a concise photographic prompt (see "Prompt handling"); verbatim requests belong to the sibling $new_image2_raw skill.
 3. Generate or edit exactly once, explicitly passing the same `--model <selected-model>` used for doctor. A user request to create/edit an image authorizes that call; diagnostics alone do not authorize a billed smoke test.
-4. Read the output carefully. When an explicit size was requested, the client prints a final JSON verdict line: if it says `"degraded": true`, the upstream accepted the request but returned a different size/model (known sub2api silent downgrade, issues #6120/#3302/#7119) — report the ACTUAL size to the user along with the verdict's advice instead of claiming success. Inspect the saved image with `view_image`. Retry only for a specific defect the user asked to fix.
-5. Report the model, the user's original words, the final prompt actually sent, and the absolute saved path. For project assets, save under the project's `output/imagegen/` or the user-named path.
+4. Read the output carefully. When an explicit size was requested, the client prints a final JSON verdict line: if it says `"degraded": true`, the upstream accepted the request but returned a different size/model (known sub2api silent downgrade, issues #6120/#3302/#7119) — report the ACTUAL size to the user along with the verdict's advice instead of claiming success. Retry only for a specific defect the user asked to fix.
+5. **SHOW the image (mandatory final step):** call `view_image` on the absolute saved path so the user sees the image INLINE in the conversation before you report anything else. A bare file path, `@`-mention, or "查看图片" link is NOT an acceptable delivery — the user must see the actual image without clicking anywhere. If `view_image` is unavailable in the current client, say so explicitly instead of silently dropping the step.
+6. Report the model, the user's original words, the final prompt actually sent, and the absolute saved path. For project assets, save under the project's `output/imagegen/` or the user-named path — not a buried skill-sandbox directory.
 
 Streaming rules (important, both are workaround-driven):
 
