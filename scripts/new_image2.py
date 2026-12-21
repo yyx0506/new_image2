@@ -38,7 +38,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import psd_io
 
-VERSION = "1.8.4"
+VERSION = "1.8.5"
 MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 # Codex-family User-Agent: sub2api's codex_cli_only access gate admits UAs with
 # an official prefix (codex_cli_rs/<engine-version> ...) and a parseable engine
@@ -46,7 +46,7 @@ MANIFEST_ENV = "NEW_IMAGE2_MANIFEST"
 # official clients" even when the x-codex-* fingerprint header is present.
 # Override with NEW_IMAGE2_USER_AGENT when a route wants a different identity.
 USER_AGENT = os.environ.get("NEW_IMAGE2_USER_AGENT") or \
-    "codex_cli_rs/0.177.3 (Mac OS 26.2.0; arm64) new_image2/1.8.4"
+    "codex_cli_rs/0.177.3 (Mac OS 26.2.0; arm64) new_image2/1.8.5"
 DEFAULT_MODEL = "gpt-image-2.5-sunburst"
 IMAGE_25_MODELS = {"gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
                    "gpt-image-2.5-sunburst-2026-09-08", "gpt-image-2.5-flare-2026-09-08"}
@@ -304,10 +304,12 @@ def should_stream(args: argparse.Namespace, payload: dict[str, Any]) -> bool:
         return True
     if mode == "off":
         return False
-    if payload.get("quality") in SLOW_QUALITY:
-        return True
-    area = _size_area(payload.get("size"))
-    return bool(area and area >= SLOW_AREA)
+    # v1.8.5: stream by default for EVERY generation, not only slow jobs.
+    # Edge proxies (Tencent EdgeOne / Cloudflare) cut origin responses that
+    # send no bytes for ~100s (sub2api#9545 class); a slow medium-quality
+    # generation dies exactly there. Streaming makes bytes flow early and
+    # keeps the connection alive; a plain-JSON answer is still handled.
+    return True
 
 
 def request_events(url: str, headers: dict[str, str], payload: dict[str, Any]):

@@ -26,7 +26,7 @@ Use the bundled dependency-free client instead of the system `imagegen` CLI. It 
 
 Streaming rules (important, both are workaround-driven):
 
-- `generate` streams automatically for slow jobs (quality high/xhigh/max, or explicit size ≥2MP such as 4K): slow generations can outrun the proxy's ~100s origin timeout (Cloudflare 524) unless bytes flow early. `--stream on|off` forces it; `--save-partials` keeps intermediate images from the stream.
+- `generate` streams by default (v1.8.5): edge proxies (Tencent EdgeOne / Cloudflare) cut origin responses that send no bytes for ~100s (Cloudflare 524, sub2api #9545 class) - a slow medium-quality generation dies exactly there. Streaming makes bytes flow early; a plain-JSON answer is still handled. `--stream off` forces the old behaviour; `--save-partials` keeps intermediate images from the stream.
 - `edit` NEVER streams. sub2api issue #8027: edits+stream returns 502 and the failover drains the whole account pool. This client sends no stream flag on the edits path — do not work around that by hand.
 
 ## Prompt handling (this skill = beautify)
